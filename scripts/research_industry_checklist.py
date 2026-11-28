@@ -29,11 +29,12 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 
-DB = Path("/opt/quantmind/data/quantdb")
+REPO = Path(__file__).resolve().parent.parent
+DB = Path(os.environ.get("QM_QUANTDB_DATA_DIR", REPO / "data" / "quantdb"))
 VAL = DB / "5_technical_derived" / "valuation"
 INST = DB / "2_base_sector" / "instrument_detail" / "instrument_list.parquet"
-REF = Path(__file__).resolve().parent.parent / "refdata"
-BIG = Path(__file__).resolve().parent.parent / "refdata_big"
+REF = REPO / "refdata"
+BIG = REPO / "refdata_big"
 CACHE = REF / "val_month.parquet"
 
 # 阈值
@@ -46,6 +47,12 @@ def load_val(force: bool = False) -> pd.DataFrame:
     """把每日 valuation 快照压成月末面板（约 1 分钟）。"""
     if CACHE.exists() and not force:
         return pd.read_parquet(CACHE)
+    if not CACHE.exists() and not VAL.is_dir():
+        raise SystemExit(
+            f"缺估值快照：{VAL}，也没有缓存 {CACHE}\n"
+            "  - 把 5_technical_derived/valuation 同步到 QM_QUANTDB_DATA_DIR，或\n"
+            "  - 把别处生成的 refdata/val_month.parquet 放进 refdata/\n"
+        )
     by_m: dict[str, str] = {}
     for f in sorted(glob.glob(str(VAL / "dt=*"))):
         by_m[os.path.basename(f)[3:9]] = f          # 每月保留最后一个交易日
@@ -69,7 +76,7 @@ def industry_labels() -> pd.Series:
 def industry_index(close: pd.DataFrame, lab: pd.Series) -> pd.DataFrame:
     """等权收益累乘出的行业指数（不要用平均股价，会被拼股/新股带偏）。"""
     cols = [c for c in close.columns if c in lab.index]
-    mr = close[cols].resample("ME").last().pct_change()
+    mr = close[cols].resample("ME").last().pct_change(fill_method=None)
     ind_ret = mr.T.groupby(lab.reindex(cols)).mean().T
     return (1 + ind_ret.fillna(0)).cumprod()
 

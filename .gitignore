@@ -95,16 +95,24 @@ db.tar.gz
 *.bin
 *.pkl
 *.parquet
-# 例外：研究小缓存要入库（见 refdata/README.md）
-!refdata/*.parquet
-!refdata/*.pkl
-# 但这两个 11-13MB 的估值面板不入库：--rebuild-panel 一分钟就能重建
-refdata/val_month.parquet
-refdata/val_month2.parquet
 *.csv
 !backend/tests/**/*.csv
 !data/examples/**/*.csv
 !docs/量化学习/*.csv
+
+# refdata：研究小缓存白名单（重建命令见 refdata/README.md）
+# 必须是「整目录忽略 + 逐个白名单」，反向写法（!*.parquet 再拉黑两个）以后
+# 往 refdata/ 丢个大文件就会静默入库。
+refdata/*
+!refdata/README.md
+!refdata/core_nav.parquet
+!refdata/exposure.parquet
+!refdata/index_*.parquet
+!refdata/aw_*.csv
+!refdata/aw_*.parquet
+!refdata/val_month.parquet
+!refdata/val_month2.parquet
+!refdata/val_month2_derived.parquet
 data/backtest_results/
 data/alpha_agent_logs/
 userdata/
