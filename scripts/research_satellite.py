@@ -305,10 +305,27 @@ def sat3(days: pd.DatetimeIndex, weight=0.10) -> tuple[pd.Series, pd.Series]:
 
 
 # ---------------------------------------------------------------------------
-def evaluate(nav: pd.DataFrame, extra_w: pd.Series, extra_r: pd.Series, label: str) -> dict:
+def satellite_budget(exposure: pd.Series) -> pd.Series:
+    """卫星总预算：e=1.0→0；e=0.5→10%；e=0.3/0→20%（2026-11-30 补）"""
+    return pd.Series(
+        np.where(exposure >= 0.999, 0.0, np.where(exposure >= 0.499, 0.10, 0.20)),
+        index=exposure.index,
+    )
+
+
+def evaluate(nav: pd.DataFrame, extra_w: pd.Series, extra_r: pd.Series, label: str,
+             enforce_budget: bool = True) -> dict:
     core = nav.nav.pct_change().fillna(0)
     cash = (nav.cash / nav.nav).clip(0, 1)
-    w = extra_w.clip(upper=cash)                      # 只能用真实现金，不加杠杆
+    w = extra_w.copy()
+    if enforce_budget:
+        e = pd.read_parquet(REF / "exposure.parquet")["e"]
+        e.index = pd.to_datetime(e.index.astype(str))
+        E = e.reindex(nav.index).ffill().bfill()
+        budget = satellite_budget(E)
+        scale = (budget / w.replace(0, np.nan)).clip(upper=1.0).fillna(1.0)
+        w = w * scale                                  # ★ 先受卫星预算约束
+    w = w.clip(upper=cash)                             # 再受真实现金约束，不加杠杆
     sat = (extra_r / extra_w.replace(0, np.nan)).fillna(0)
     port = core + w * (sat - BOND)
     eq = (1 + port).cumprod()
@@ -344,6 +361,7 @@ def main() -> int:
 
     print(f"{'组合':<38}{'年化':>8}{'回撤':>9}{'Calmar':>8}{'占用':>9}")
     print("-" * 72)
+    print("（已施加卫星预算约束：e=1.0→0 / e=0.5→10% / e=0.3·0→20%）")
     evaluate(nav, pd.Series(0.0, index=days), pd.Series(0.0, index=days), "核心（微盘+广度+全天候）")
 
     if args.sweep_hold:
