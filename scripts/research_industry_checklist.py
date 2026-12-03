@@ -30,7 +30,12 @@ import numpy as np
 import pandas as pd
 
 REPO = Path(__file__).resolve().parent.parent
-DB = Path(os.environ.get("QM_QUANTDB_DATA_DIR", REPO / "data" / "quantdb"))
+_DEFAULT_DB = Path("/opt/quantmind/data/quantdb")
+DB = Path(os.environ.get("QM_QUANTDB_DATA_DIR", _DEFAULT_DB))
+if not DB.exists():                      # 回退到用户目录下的同构路径
+    alt = Path.home() / "quantdb"
+    if alt.exists():
+        DB = alt
 VAL = DB / "5_technical_derived" / "valuation"
 INST = DB / "2_base_sector" / "instrument_detail" / "instrument_list.parquet"
 REF = REPO / "refdata"
