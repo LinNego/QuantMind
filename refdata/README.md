@@ -8,6 +8,9 @@
 |---|---|---|---|
 | `core_nav.parquet` | 69K | 核心策略日频 NAV（2400 天，含现金） | `--rebuild-core --aw-file refdata/aw_synth.csv` |
 | `exposure.parquet` | 3K | 每月 e（129 个月） | 同上 |
+| `core_nav_b30.parquet` / `core_nav_nb.parquet` | 69K ×2 | 核心日频 NAV：广度<30% 压 e / 不压 e（同一条 4.2% 债腿，用于回撤对照） | `python scripts/build_core_nav_variants.py` |
+| `core_nav_b30fcf.parquet` | 69K | 有广度 + 932365 风格开关（强且广度<30% → e=0）的核心 NAV | `python scripts/build_core_nav_variants.py` |
+| `aw_bond42.csv` | 82K | 合成债腿 4.2%/年（每日 0.042/243），供上面两条核心与卫星回测共用 | 同上 |
 | `aw_synth.csv` | **必需** | 闲钱全天候日收益（`dt,aw_ret`，或 `dt,symbol,close` 的 511220/512890） | 券商导出后放这里 |
 | `val_month2.parquet` | 13M | 卫星②的估值月末面板（原厂版，约 533k 行 × 5 列） | `--rebuild-panel`（需 valuation 数据集） |
 | `val_month2_derived.parquet` | 6.6M | 同上的**派生版**：pb/市值取 `6_ml_datasets/l1_factors`，TTM 由 `3_financial_data/income` 单季滚 4 期 | `python scripts/build_val_panel.py` |

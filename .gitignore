@@ -106,6 +106,7 @@ db.tar.gz
 refdata/*
 !refdata/README.md
 !refdata/core_nav.parquet
+!refdata/core_nav_*.parquet
 !refdata/exposure.parquet
 !refdata/index_*.parquet
 !refdata/aw_*.csv
