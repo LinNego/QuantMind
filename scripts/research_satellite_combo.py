@@ -4,20 +4,22 @@
 背景
 ----
 2026-12-07 定：卫星② 行业击球下线，由「个股超跌 + 放量 + 当日信号数≥K」替代。
+2026-12-21 换触发：首红+放量 → 当日涨≥5% 非涨停（20日跌≥20% 用当日收盘算）+ 当日≥20只。
 理由：20% 预算下 ② 单行业要 5.75~6.5%，与新腿抢钱；实测 ② 在 10% 上限时
 组合年化反而低于核心（见 docs/超跌反弹_个股_回测.md §十四）。
 
 本脚本做三件事：
     --grid   ① 与 新腿 的组合网格（持有期 / K / 排序 / 权重），输出年化、回撤、Calmar
     --best   只打印 Calmar 最高的三组
-    --scan   今天的信号扫描：读最近 40 个交易日，输出触发的股票与只数
+    --scan   今天的信号扫描（2026-12-21 新触发）：读最近 40 个交易日，输出触发的股票与只数
 
 口径
 ----
 * 核心 NAV 读 refdata/core_nav.parquet（微盘 e + 广度 + 80/20）；
 * ① 用 research_satellite.sat1（广度<15% 或 跌停>100，次日买创业板指，持 7 日）；
-* 新腿：主板非 ST + 20 日跌 ≥20% + 首个红盘 + 量 ≥2×20 日均量 + 当日非涨停，
-  当日同类信号数 ≥ K 才开仓，10 个仓位等权，持 H 日，不设止损止盈；
+* 新腿（2026-12-21 换触发）：主板非 ST + 20 日跌 ≥20%（当日收盘算）+ 当日涨 ≥5% 且非涨停，
+  当日同类信号数 ≥ 20 只才开仓，按市值最小取 5 只，持 10/20 日，不设止损止盈；
+  可选：无上影线 (high−max(open,close))/close ≤ 0.3%；
 * 组合 = 核心 + w1×(① − 债) + w2×(新腿 − 债)，w 是占总资产的比例；
 * 硬约束：w1 + w2 ≤ 20%（手册卫星上限；30% 只作压力测试，不要直接用）。
 
@@ -234,28 +236,26 @@ def cmd_scan() -> None:
     g = d.groupby("symbol", sort=False)
     d["ret20"] = g["a_close"].pct_change(20)
     d["ret1"] = g["a_close"].pct_change()
-    d["drop20"] = d["ret20"].shift(1)
-    d["red"] = d["ret1"] > 0
-    d["first_red"] = d["red"] & (~g["red"].shift(1).fillna(False))
     lim = np.floor(d["close"].shift(1) * 1.1 * 100 + 0.5) / 100
     d["is_lu"] = (d["close"] >= lim - 0.005) | (d["ret1"] >= R.LIMIT_UP)
     d["st"] = d["is_st"].fillna(0) > 0
-    vbase = g["volume"].transform(lambda x: x.shift(1).rolling(20).mean())
-    d["vol_r20"] = d["volume"] / vbase
+    d["us"] = (d["high"] - d[["open", "close"]].max(axis=1)) / d["close"]
 
     last = d["dt"].max()
     today = d[d["dt"] == last].copy()
+    # 2026-12-21 新触发：20日跌≥20%（用当日收盘算）+ 当日涨≥5% 非涨停
     sig = today[
-        (today["drop20"] <= -0.20)
+        (today["ret20"] <= -0.20)
+        & (today["ret1"] >= 0.05)
         & (~today["st"])
         & (~today["is_lu"])
-        & today["first_red"]
         & (today["ri"] >= 25)
-        & (today["vol_r20"] >= 2.0)
-    ]
+        & (today["close"] > 0)
+    ].copy()
+    sig_ns = sig[sig["us"] <= 0.003].copy()
     print(
         f"\n信号日 {last:%Y-%m-%d} · 全市场主板非 ST · 当日触发 {len(sig)} 只"
-        f"（阈值 K=20）"
+        f"（阈值 K=20；其中无上影线≤0.3% {len(sig_ns)} 只）"
     )
     if len(sig) == 0:
         print("今天不开仓。")
@@ -264,12 +264,13 @@ def cmd_scan() -> None:
     print("\n按市值从小到大（前 10 只）：")
     print(
         sig.head(10)[
-            ["symbol", "close", "drop20", "vol_r20", "total_mv", "industry_name"]
+            ["symbol", "close", "ret20", "ret1", "us", "total_mv", "industry_name"]
         ].to_string(index=False, float_format=lambda x: f"{x:.2f}")
     )
-    print(
-        f"\n{'✅ 今日开仓：买前 ' + str(min(10, len(sig))) + ' 只' if len(sig) >= 20 else '❌ 不足 20 只，今天不动'}"
-    )
+    if len(sig) < 20:
+        print("\n❌ 不足 20 只，今天不动")
+    else:
+        print(f"\n✅ 今日开仓：买市值最小的 {min(5, len(sig))} 只（无上影线优先：{min(5, len(sig_ns))} 只）")
 
 
 def main() -> None:
