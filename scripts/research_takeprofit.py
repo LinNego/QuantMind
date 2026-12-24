@@ -292,7 +292,7 @@ def simulate(
 
         # ---- 调仓日：按开盘价成交 ----
         for sym in list(hold):
-            if sym in target:
+            if sym in target and expo > 0:
                 continue
             pr = px_open(sym, e)
             if pr is None or pr <= 0:
